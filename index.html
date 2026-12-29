@@ -1,0 +1,1671 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#17263b">
+<title>Hold the Bridge</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; height: 100%; overflow: hidden;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: #101b2a; color: #eef4fb; touch-action: none;
+    user-select: none; -webkit-user-select: none;
+  }
+  #app { display: flex; flex-direction: column; height: 100dvh; }
+  /* ---------- HUD ---------- */
+  #hud {
+    display: flex; align-items: center; gap: 6px; padding: 4px 8px;
+    background: linear-gradient(#22354f, #17263b); flex: 0 0 auto; min-height: 46px;
+  }
+  #title { font-weight: 800; font-size: 17px; letter-spacing: .4px; white-space: nowrap; margin-right: 2px; }
+  #title span { color: #ffc857; }
+  .stat {
+    background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14);
+    border-radius: 9px; padding: 3px 8px; font-size: 13px; white-space: nowrap; line-height: 1.15;
+  }
+  .stat b { font-size: 15px; }
+  .stat small { display: block; font-size: 9px; text-transform: uppercase; letter-spacing: .6px; opacity: .75; }
+  #hud .spacer { flex: 1; }
+  .hbtn {
+    background: #2c425f; color: #eef4fb; border: 1px solid rgba(255,255,255,.2);
+    border-radius: 9px; min-width: 42px; height: 38px; font-size: 16px; cursor: pointer; padding: 0 8px;
+  }
+  .hbtn:active { background: #3a5578; }
+  #langBtn { font-weight: 700; font-size: 14px; }
+  #langBtn .on { color: #ffc857; }
+  /* ---------- Canvas ---------- */
+  #stage { flex: 1 1 auto; position: relative; min-height: 0; }
+  #game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #message {
+    position: absolute; left: 50%; top: 8px; transform: translateX(-50%);
+    background: rgba(13,22,36,.82); border: 1px solid rgba(255,255,255,.18);
+    padding: 6px 14px; border-radius: 999px; font-size: 14px; font-weight: 600;
+    pointer-events: none; max-width: 92%; text-align: center; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis;
+  }
+  #message.warn { background: rgba(120,40,30,.88); }
+  /* ---------- Zoom (barra vertical en el lateral derecho) ---------- */
+  #zoombar {
+    position: absolute; right: calc(4px + env(safe-area-inset-right)); top: 50%;
+    transform: translateY(-50%); z-index: 6;
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+    width: 48px; height: min(308px, calc(100% - 8px));
+    background: rgba(13,22,36,.55); border: 1px solid rgba(255,255,255,.18);
+    border-radius: 999px; padding: 5px 3px; backdrop-filter: blur(3px);
+    touch-action: none;
+  }
+  #zoombar .zbtn {
+    width: 40px; height: 40px; border-radius: 50%; cursor: pointer; flex: 0 0 auto;
+    background: rgba(44,66,95,.85); color: #eef4fb; border: 1px solid rgba(255,255,255,.25);
+    font-size: 20px; font-weight: 800; line-height: 1; padding: 0;
+  }
+  #zoombar .zbtn:active { background: #3a5578; }
+  #zoomReset { font-size: 17px; }
+  /* Deslizador vertical: máximo arriba, mínimo abajo. La zona táctil es
+     todo el ancho de la barra aunque la pista se vea fina. */
+  #zoomSlider {
+    writing-mode: vertical-lr; direction: rtl;
+    width: 42px; flex: 1 1 auto; min-height: 52px; margin: 0;
+    accent-color: #ffc857; cursor: pointer; touch-action: none;
+  }
+  #zoomSlider::-webkit-slider-runnable-track { width: 8px; border-radius: 4px; background: rgba(255,255,255,.28); }
+  #zoomSlider::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none; width: 30px; height: 30px;
+    border-radius: 50%; background: #ffc857; border: 2px solid #17263b;
+  }
+  #zoomSlider::-moz-range-track { width: 8px; border-radius: 4px; background: rgba(255,255,255,.28); }
+  #zoomSlider::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50%;
+    background: #ffc857; border: 2px solid #17263b; }
+  #zoomVal { font-size: 11px; font-weight: 700; line-height: 1.1; text-align: center;
+    text-shadow: 0 1px 2px rgba(0,0,0,.8); }
+  /* ---------- Toolbar ---------- */
+  #toolbar {
+    flex: 0 0 auto; display: flex; align-items: stretch; gap: 6px;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    background: linear-gradient(#17263b, #111e30);
+  }
+  #tools { display: flex; gap: 6px; overflow-x: auto; flex: 1; scrollbar-width: none; }
+  #tools::-webkit-scrollbar { display: none; }
+  .tool {
+    flex: 0 0 auto; min-width: 74px; height: 58px; border-radius: 12px; cursor: pointer;
+    background: #243750; color: #eef4fb; border: 2px solid rgba(255,255,255,.14);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+    font-size: 12px; font-weight: 700; padding: 2px 6px;
+  }
+  .tool .ico { font-size: 20px; line-height: 1; }
+  .tool .cost { font-size: 11px; color: #ffc857; font-weight: 700; }
+  .tool.sel { border-color: #ffc857; background: #31496b; box-shadow: 0 0 0 2px rgba(255,200,87,.35); }
+  .tool:disabled { opacity: .45; }
+  #actions { display: flex; gap: 6px; align-items: stretch; }
+  .abtn {
+    border-radius: 12px; cursor: pointer; border: 2px solid rgba(255,255,255,.14);
+    background: #243750; color: #eef4fb; font-weight: 700; font-size: 13px;
+    min-width: 52px; padding: 4px 8px;
+  }
+  .abtn:active { background: #31496b; }
+  .abtn:disabled { opacity: .45; }
+  #eraseBtn {
+    background: #5a2d33; border-color: #e07a5f; min-width: 76px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  }
+  #eraseBtn .ico { font-size: 20px; line-height: 1; }
+  #eraseBtn.sel {
+    background: #a63d40; border-color: #ffb35e; color: #fff;
+    box-shadow: 0 0 0 3px rgba(255,179,94,.45);
+  }
+  #startBtn {
+    background: linear-gradient(#3f9e4d, #2e7d3b); border-color: #57c46a;
+    font-size: 16px; min-width: 118px;
+  }
+  #startBtn:active { background: #359145; }
+  /* ---------- Panels ---------- */
+  #overlay {
+    position: fixed; inset: 0; background: rgba(6,12,20,.66); display: none;
+    align-items: center; justify-content: center; z-index: 30; padding: 14px;
+  }
+  #overlay.open { display: flex; }
+  #panel {
+    background: #1c2d44; border: 1px solid rgba(255,255,255,.2); border-radius: 18px;
+    max-width: 560px; width: 100%; max-height: 92dvh; overflow-y: auto; padding: 20px 22px;
+    box-shadow: 0 18px 50px rgba(0,0,0,.5); text-align: center;
+  }
+  #panel h2 { margin: 0 0 6px; font-size: 26px; }
+  #panel p { margin: 6px 0; line-height: 1.45; font-size: 15px; }
+  #panel .stars { font-size: 40px; letter-spacing: 6px; color: #ffc857; margin: 4px 0; }
+  #panel .stars .off { color: #43597a; }
+  .lvlrow { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin: 14px 0 6px; }
+  .lvlbtn {
+    width: 132px; padding: 12px 8px; border-radius: 14px; cursor: pointer;
+    background: #243750; color: #eef4fb; border: 2px solid rgba(255,255,255,.16); font-size: 14px;
+  }
+  .lvlbtn b { display: block; font-size: 17px; margin-bottom: 3px; }
+  .lvlbtn .st { color: #ffc857; font-size: 16px; letter-spacing: 2px; }
+  .lvlbtn:disabled { opacity: .45; cursor: default; }
+  .lvlbtn.cur { border-color: #ffc857; }
+  table.scores { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 15px; }
+  table.scores th, table.scores td { padding: 7px 6px; border-bottom: 1px solid rgba(255,255,255,.12); }
+  table.scores th { text-transform: uppercase; font-size: 11px; letter-spacing: .7px; opacity: .8; }
+  .pbtns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 16px; }
+  .pbtn {
+    border-radius: 12px; cursor: pointer; border: 2px solid rgba(255,255,255,.18);
+    background: #2c425f; color: #eef4fb; font-weight: 700; font-size: 15px; padding: 11px 18px;
+  }
+  .pbtn.primary { background: linear-gradient(#3f9e4d, #2e7d3b); border-color: #57c46a; }
+  .help-list { text-align: left; margin: 10px auto; max-width: 470px; font-size: 14.5px; line-height: 1.55; }
+  /* ---------- Rotate notice ---------- */
+  #rotate {
+    position: fixed; inset: 0; z-index: 50; display: none; background: #101b2a;
+    flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; padding: 24px;
+  }
+  #rotate .phone { font-size: 64px; animation: tilt 1.6s ease-in-out infinite; }
+  @keyframes tilt { 0%,100% { transform: rotate(0deg); } 50% { transform: rotate(90deg); } }
+  #rotate h2 { margin: 0; font-size: 26px; }
+  #rotate p { margin: 0; opacity: .85; font-size: 16px; }
+  @media (orientation: portrait) { #rotate { display: flex; } }
+  @media (max-height: 430px) {
+    #hud { min-height: 40px; } .tool { height: 50px; min-width: 66px; }
+    #title { font-size: 15px; } .stat b { font-size: 13px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="hud">
+    <div id="title">Hold the <span>Bridge</span></div>
+    <div class="stat"><small data-i18n="money"></small><b id="stMoney">0</b></div>
+    <div class="stat"><small data-i18n="points"></small><b id="stPoints">0</b></div>
+    <div class="stat"><small data-i18n="wave"></small><b id="stWave">–</b></div>
+    <div class="stat"><small data-i18n="base"></small><b id="stBase">100</b></div>
+    <div class="stat"><small data-i18n="trucks"></small><b id="stTrucks">0/0</b></div>
+    <div class="spacer"></div>
+    <button class="hbtn" id="pauseBtn" title="Pausa">⏸</button>
+    <button class="hbtn" id="speedBtn" title="Velocidad">×1</button>
+    <button class="hbtn" id="levelsBtn" title="Niveles">🗺</button>
+    <button class="hbtn" id="scoresBtn" title="Puntuaciones">🏆</button>
+    <button class="hbtn" id="helpBtn" title="Ayuda">?</button>
+    <button class="hbtn" id="langBtn" title="Idioma / Language"></button>
+  </div>
+  <div id="stage">
+    <canvas id="game"></canvas>
+    <div id="message"></div>
+    <div id="zoombar">
+      <button class="zbtn" id="zoomIn" type="button" aria-label="+">+</button>
+      <input id="zoomSlider" type="range" min="1" max="3.5" step="0.01" value="1" orient="vertical">
+      <span id="zoomVal">100%</span>
+      <button class="zbtn" id="zoomOut" type="button" aria-label="−">−</button>
+      <button class="zbtn" id="zoomReset" type="button">⌂</button>
+    </div>
+  </div>
+  <div id="toolbar">
+    <div id="tools"></div>
+    <div id="actions">
+      <button class="abtn" id="eraseBtn" type="button"></button>
+      <button class="abtn" id="undoBtn"></button>
+      <button class="abtn" id="clearBtn"></button>
+      <button class="abtn" id="exampleBtn"></button>
+      <button class="abtn" id="startBtn"></button>
+    </div>
+  </div>
+</div>
+
+<div id="overlay"><div id="panel"></div></div>
+
+<div id="rotate">
+  <div class="phone">📱</div>
+  <h2 data-i18n="rotateTitle"></h2>
+  <p data-i18n="rotateText"></p>
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+   Hold the Bridge — prototipo v1
+   Puente + defensa con torres. Sin dependencias externas.
+   ============================================================ */
+
+/* ---------------- i18n ---------------- */
+const I18N = {
+  es: {
+    money: "Dinero", points: "Puntos", wave: "Oleada", base: "Base", trucks: "Camiones",
+    road: "Calzada", wood: "Madera", steel: "Acero", cable: "Cable",
+    mg: "Ametralladora", cannon: "Cañón", erase: "Borrar",
+    undo: "↩ Deshacer", clear: "Limpiar", example: "Ejemplo",
+    zoom: "Zoom", resetView: "Vista completa", zoomIn: "Acercar", zoomOut: "Alejar",
+    startWave: "▶ Oleada {n}", waveRunning: "Oleada {n}…",
+    perUnit: "{c}/ud", towerCost: "{c}",
+    rotateTitle: "Gira el móvil",
+    rotateText: "Hold the Bridge se juega en horizontal.",
+    msgBuild: "Construye el puente y coloca torres. Toca dos puntos para unirlos.",
+    msgSelectSecond: "Ahora toca el segundo punto.",
+    msgNeedRoad: "Falta una calzada continua de un lado al otro del cañón.",
+    msgNoMoney: "No tienes dinero suficiente.",
+    msgTooLong: "Esa viga es demasiado larga.",
+    msgDuplicate: "Ya hay una viga entre esos puntos.",
+    msgWaveStart: "¡Oleada {n}! Protege el puente y la base.",
+    msgWaveDone: "Oleada superada. Repara y refuerza antes de la siguiente.",
+    msgTruckLost: "¡Un camión ha caído!",
+    msgDelivered: "Suministros entregados +{p}",
+    msgExample: "Puente de ejemplo construido. ¡Coloca torres y a defender!",
+    msgBuildingLocked: "Durante la oleada no se puede construir.",
+    msgTowerPlaced: "Torre colocada.",
+    msgCleared: "Construcción retirada.",
+    msgRetryDesign: "Diseño restaurado y reparado. Modifícalo y vuelve a intentarlo.",
+    msgErasedRefund: "Borrado. Reembolso +{r} 💰",
+    msgEraseMiss: "Toca una viga o una torre para borrarla.",
+    level: "Nivel {n}", levelsTitle: "Niveles", locked: "Bloqueado",
+    levelInfo: "Presupuesto {b} · {w} oleadas",
+    scoresTitle: "Mejores puntuaciones", scoresLevel: "Nivel", scoresStars: "Estrellas",
+    scoresBest: "Récord", scoresTotal: "Total", scoresEmpty: "Aún sin récord",
+    close: "Cerrar", play: "Jugar", retry: "Reintentar", nextLevel: "Siguiente nivel",
+    modifyRetry: "Modificar y reintentar", startOver: "Empezar de cero",
+    backToLevels: "Niveles",
+    victory: "¡Victoria!", defeat: "Derrota",
+    victoryText: "La base sigue en pie y los suministros han llegado.",
+    defeatBase: "Tu base ha sido destruida.",
+    defeatTrucks: "No llegaron suficientes suministros.",
+    finalScore: "Puntuación: {p}",
+    helpTitle: "Cómo jugar",
+    helpBody: [
+      "🏗 <b>Construye:</b> elige un material y toca dos puntos de la rejilla para crear una viga. La <b>calzada</b> debe cruzar todo el cañón sin interrupciones.",
+      "🪵 <b>Materiales:</b> madera barata y débil, acero caro y resistente, cable que solo aguanta a tracción. Las vigas se tiñen de amarillo y rojo según la tensión… y se rompen.",
+      "🗼 <b>Torres:</b> toca una plataforma marcada con la torre elegida. Ametralladora rápida o cañón lento con daño en área.",
+      "🗑️ <b>Borrar:</b> pulsa el botón rojo <b>Borrar</b> de la barra inferior y toca una viga o una torre para retirarla; en fase de construcción recuperas todo su coste.",
+      "🚚 <b>Defiende:</b> los camiones aliados cruzan tu puente y dan dinero y puntos al llegar. Los buggies y drones enemigos disparan al puente, las torres y tu base.",
+      "💰 El dinero es el mismo para puente y torres: equilibra. Entre oleadas puedes reparar y reforzar.",
+      "↩️ <b>Si pierdes:</b> «Modificar y reintentar» restaura tu puente y tus torres tal como estaban al empezar esa oleada, reparados y con el mismo dinero, para que los mejores. «Empezar de cero» sí lo borra todo.",
+      "🔍 <b>Zoom y vista:</b> pellizca con dos dedos para acercar o alejar, o usa la barra vertical de la derecha (+ arriba, − abajo, ⌂ para la vista completa). Con zoom, <b>arrastra con un dedo</b> sobre la escena para mover la vista; un toque corto sigue construyendo, y si tenías un punto seleccionado se conserva al arrastrar.",
+      "⭐ Gana estrellas según puntos, camiones entregados y vida de la base. Tu progreso se guarda en este dispositivo."
+    ],
+    pause: "Pausa", resume: "Seguir",
+    toolInfoRoad: "Calzada: por donde pasan los camiones.",
+    toolInfoWood: "Madera: barata, para apoyos y diagonales.",
+    toolInfoSteel: "Acero: caro y muy resistente.",
+    toolInfoCable: "Cable: solo trabaja a tracción, ideal para colgar la calzada.",
+    toolInfoMg: "Ametralladora: fuego rápido, poco daño. Toca una plataforma.",
+    toolInfoCannon: "Cañón: lento, daño en área. Toca una plataforma.",
+    toolInfoErase: "Borrar: toca una viga o una torre para retirarla y recuperar todo su coste."
+  },
+  en: {
+    money: "Money", points: "Points", wave: "Wave", base: "Base", trucks: "Trucks",
+    road: "Roadway", wood: "Wood", steel: "Steel", cable: "Cable",
+    mg: "Machine gun", cannon: "Cannon", erase: "Erase",
+    undo: "↩ Undo", clear: "Clear", example: "Example",
+    zoom: "Zoom", resetView: "Full view", zoomIn: "Zoom in", zoomOut: "Zoom out",
+    startWave: "▶ Wave {n}", waveRunning: "Wave {n}…",
+    perUnit: "{c}/unit", towerCost: "{c}",
+    rotateTitle: "Rotate your phone",
+    rotateText: "Hold the Bridge is played in landscape.",
+    msgBuild: "Build the bridge and place towers. Tap two points to join them.",
+    msgSelectSecond: "Now tap the second point.",
+    msgNeedRoad: "You need a continuous roadway across the canyon.",
+    msgNoMoney: "Not enough money.",
+    msgTooLong: "That beam is too long.",
+    msgDuplicate: "There is already a beam between those points.",
+    msgWaveStart: "Wave {n}! Protect the bridge and the base.",
+    msgWaveDone: "Wave cleared. Repair and reinforce before the next one.",
+    msgTruckLost: "A truck has fallen!",
+    msgDelivered: "Supplies delivered +{p}",
+    msgExample: "Example bridge built. Place towers and defend!",
+    msgBuildingLocked: "You cannot build during a wave.",
+    msgTowerPlaced: "Tower placed.",
+    msgCleared: "Construction removed.",
+    msgRetryDesign: "Design restored and repaired. Modify it and try again.",
+    msgErasedRefund: "Removed. Refund +{r} 💰",
+    msgEraseMiss: "Tap a beam or a tower to remove it.",
+    level: "Level {n}", levelsTitle: "Levels", locked: "Locked",
+    levelInfo: "Budget {b} · {w} waves",
+    scoresTitle: "Best scores", scoresLevel: "Level", scoresStars: "Stars",
+    scoresBest: "Best", scoresTotal: "Total", scoresEmpty: "No record yet",
+    close: "Close", play: "Play", retry: "Retry", nextLevel: "Next level",
+    modifyRetry: "Modify and retry", startOver: "Start over",
+    backToLevels: "Levels",
+    victory: "Victory!", defeat: "Defeat",
+    victoryText: "The base still stands and the supplies got through.",
+    defeatBase: "Your base was destroyed.",
+    defeatTrucks: "Not enough supplies got through.",
+    finalScore: "Score: {p}",
+    helpTitle: "How to play",
+    helpBody: [
+      "🏗 <b>Build:</b> pick a material and tap two grid points to create a beam. The <b>roadway</b> must cross the whole canyon without gaps.",
+      "🪵 <b>Materials:</b> cheap weak wood, expensive strong steel, cable that only works in tension. Beams turn yellow and red under stress… and they break.",
+      "🗼 <b>Towers:</b> tap a marked platform with a tower selected. Fast machine gun or slow splash-damage cannon.",
+      "🗑️ <b>Erase:</b> tap the red <b>Erase</b> button in the bottom bar, then tap a beam or a tower to remove it; during the build phase you get its full cost back.",
+      "🚚 <b>Defend:</b> allied trucks cross your bridge and earn money and points on arrival. Enemy buggies and drones shoot the bridge, towers and your base.",
+      "💰 Bridge and towers share the same money: find the balance. Between waves you can repair and reinforce.",
+      "↩️ <b>If you lose:</b> “Modify and retry” restores your bridge and towers exactly as they were when that wave started, repaired and with the same money, so you can improve them. “Start over” clears everything.",
+      "🔍 <b>Zoom &amp; view:</b> pinch with two fingers to zoom in or out, or use the vertical slider on the right (+ at the top, − at the bottom, ⌂ for the full view). While zoomed in, <b>drag with one finger</b> on the scene to move the view; a short tap still builds, and a selected point stays selected while you drag.",
+      "⭐ Earn stars from points, delivered trucks and base health. Your progress is saved on this device."
+    ],
+    pause: "Pause", resume: "Resume",
+    toolInfoRoad: "Roadway: where the trucks drive.",
+    toolInfoWood: "Wood: cheap, for supports and diagonals.",
+    toolInfoSteel: "Steel: expensive and very strong.",
+    toolInfoCable: "Cable: tension only, great for hanging the roadway.",
+    toolInfoMg: "Machine gun: fast fire, low damage. Tap a platform.",
+    toolInfoCannon: "Cannon: slow, splash damage. Tap a platform.",
+    toolInfoErase: "Erase: tap a beam or a tower to remove it and get its full cost back."
+  }
+};
+
+/* ---------------- Guardado ---------------- */
+const SAVE_KEY = "hold-the-bridge-save-v1";
+function defaultSave() {
+  return { version: 1, lang: null, unlocked: 1, stars: {}, best: {} };
+}
+function loadSave() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (raw) return Object.assign(defaultSave(), JSON.parse(raw));
+  } catch (e) { /* almacenamiento no disponible */ }
+  return defaultSave();
+}
+const save = loadSave();
+function persist() {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {}
+}
+let lang = save.lang || ((navigator.language || "").toLowerCase().startsWith("en") ? "en" : "es");
+if (!I18N[lang]) lang = "es";
+function t(key, params) {
+  let s = (I18N[lang] && I18N[lang][key]) || I18N.es[key] || key;
+  if (params) for (const k in params) s = s.replace("{" + k + "}", params[k]);
+  return s;
+}
+
+/* ---------------- Configuración ---------------- */
+const W = 1280, H = 720, DECK_Y = 410;
+const ROWS = [250, 330, 410, 490, 570];
+const DECK_ROW = 2, COL_STEP = 80, MAX_BEAM = 250;
+const MATERIALS = {
+  road:  { icon: "🛣️", cost: 0.55, hp: 110, stiff: 0.34, breakAt: 0.10, color: "#8d99ae", width: 13 },
+  wood:  { icon: "🪵", cost: 0.32, hp: 60,  stiff: 0.30, breakAt: 0.08, color: "#b07d4f", width: 9 },
+  steel: { icon: "🏗️", cost: 0.85, hp: 190, stiff: 0.70, breakAt: 0.16, color: "#cfd8e3", width: 9 },
+  cable: { icon: "🪢", cost: 0.45, hp: 80,  stiff: 0.55, breakAt: 0.18, color: "#f4d35e", width: 4, tensionOnly: true }
+};
+const TOWERS = {
+  mg:     { icon: "🔫", cost: 250, range: 310, dmg: 7,  rate: 0.18, splash: 0,  hp: 120, color: "#4da3ff" },
+  cannon: { icon: "💣", cost: 420, range: 350, dmg: 36, rate: 1.45, splash: 78, hp: 150, color: "#ff8c42" }
+};
+const LEVELS = [
+  { left: 400, right: 880,  budget: 1600, baseHp: 100, par: 2950, enemyHp: 1.0,
+    waves: [ { buggy: 3, drone: 0, trucks: 2 }, { buggy: 4, drone: 1, trucks: 2 }, { buggy: 5, drone: 2, trucks: 3 } ] },
+  { left: 320, right: 960,  budget: 2150, baseHp: 100, par: 4900, enemyHp: 1.25,
+    waves: [ { buggy: 4, drone: 1, trucks: 2 }, { buggy: 5, drone: 2, trucks: 3 },
+             { buggy: 6, drone: 3, trucks: 3 }, { buggy: 7, drone: 4, trucks: 3 } ] },
+  { left: 240, right: 1040, budget: 2750, baseHp: 120, par: 7600, enemyHp: 1.55,
+    waves: [ { buggy: 5, drone: 2, trucks: 3 }, { buggy: 6, drone: 3, trucks: 3 },
+             { buggy: 7, drone: 4, trucks: 3 }, { buggy: 8, drone: 5, trucks: 4 },
+             { buggy: 9, drone: 6, trucks: 4 } ] }
+];
+
+/* ---------------- Estado ---------------- */
+const G = {
+  levelIdx: 0, phase: "build", // build | wave | over
+  money: 0, points: 0, waveIdx: 0, baseHp: 100, baseMax: 100,
+  delivered: 0, totalTrucks: 0, lostTrucks: 0,
+  nodes: [], beams: [], towers: [], platforms: [],
+  enemies: [], trucks: [], shots: [], particles: [], floats: [],
+  tool: "road", selNode: null, pointer: null,
+  paused: false, speed: 1, time: 0,
+  spawnQueue: [], spawnTimer: 0, truckQueue: 0, truckTimer: 0,
+  undoStack: [], nextId: 1, panel: null, endInfo: null,
+  snapshot: null // foto del diseño al empezar la oleada en curso
+};
+const level = () => LEVELS[G.levelIdx];
+const nodeAt = (col, row) => G.nodes[row * G.cols + col];
+
+function setupLevel(idx) {
+  G.levelIdx = idx;
+  const L = level();
+  G.phase = "build"; G.money = L.budget; G.points = 0; G.waveIdx = 0;
+  G.baseHp = G.baseMax = L.baseHp;
+  G.delivered = 0; G.lostTrucks = 0;
+  G.totalTrucks = L.waves.reduce((s, w) => s + w.trucks, 0);
+  G.beams = []; G.towers = []; G.enemies = []; G.trucks = [];
+  G.shots = []; G.particles = []; G.floats = []; G.undoStack = [];
+  G.selNode = null; G.paused = false; G.speed = 1; G.endInfo = null; G.snapshot = null;
+  G.cols = Math.round((L.right - L.left) / COL_STEP) + 1;
+  G.nodes = [];
+  for (let r = 0; r < ROWS.length; r++)
+    for (let c = 0; c < G.cols; c++) {
+      const x = L.left + c * COL_STEP, y = ROWS[r];
+      G.nodes.push({ id: G.nextId++, col: c, row: r, gx: x, gy: y, x, y, px: x, py: y, fy: 0,
+                     pinned: c === 0 || c === G.cols - 1 });
+    }
+  G.platforms = [
+    { x: Math.max(76, L.left - 235), y: 352 }, { x: L.left - 108, y: 352 },
+    { x: L.right + 108, y: 352 }, { x: Math.min(W - 76, L.right + 235), y: 352 }
+  ];
+  closePanel();
+  resetView();
+  setMessage("msgBuild");
+  refreshUI();
+}
+
+/* ---------------- Mensajes / UI ---------------- */
+const $ = id => document.getElementById(id);
+let msgKey = "msgBuild", msgParams = null, msgWarn = false;
+function setMessage(key, params, warn) {
+  msgKey = key; msgParams = params || null; msgWarn = !!warn;
+  renderMessage();
+}
+function renderMessage() {
+  const el = $("message");
+  el.textContent = t(msgKey, msgParams);
+  el.className = msgWarn ? "warn" : "";
+}
+/* «erase» no va en esta lista desplazable: tiene botón fijo y siempre visible
+   en la barra de acciones, para que se encuentre con el dedo sin buscar. */
+const TOOLS = ["road", "wood", "steel", "cable", "mg", "cannon"];
+const TOOL_ICONS = { road: "🛣️", wood: "🪵", steel: "🏗️", cable: "🪢", mg: "🔫", cannon: "💣", erase: "🗑️" };
+function buildToolbar() {
+  const box = $("tools"); box.innerHTML = "";
+  for (const tool of TOOLS) {
+    const b = document.createElement("button");
+    b.className = "tool" + (G.tool === tool ? " sel" : "");
+    b.dataset.tool = tool;
+    let cost = "";
+    if (MATERIALS[tool]) cost = t("perUnit", { c: Math.round(MATERIALS[tool].cost * 80) });
+    else if (TOWERS[tool]) cost = t("towerCost", { c: TOWERS[tool].cost });
+    b.innerHTML = '<span class="ico">' + TOOL_ICONS[tool] + '</span><span>' + t(tool) +
+                  '</span>' + (cost ? '<span class="cost">💰' + cost + '</span>' : '');
+    b.onclick = () => { G.tool = tool; G.selNode = null; buildToolbar(); showToolInfo(); };
+    box.appendChild(b);
+  }
+  const eb = $("eraseBtn");
+  eb.innerHTML = '<span class="ico">' + TOOL_ICONS.erase + '</span><span>' + t("erase") + '</span>';
+  eb.className = "abtn" + (G.tool === "erase" ? " sel" : "");
+  eb.title = t("toolInfoErase");
+  eb.setAttribute("aria-pressed", G.tool === "erase" ? "true" : "false");
+}
+function showToolInfo() {
+  const key = "toolInfo" + G.tool.charAt(0).toUpperCase() + G.tool.slice(1);
+  setMessage(key);
+}
+function refreshUI() {
+  $("stMoney").textContent = Math.floor(G.money);
+  $("stPoints").textContent = G.points;
+  $("stWave").textContent = Math.min(G.waveIdx + 1, level().waves.length) + "/" + level().waves.length;
+  $("stBase").textContent = Math.max(0, Math.ceil(G.baseHp));
+  $("stTrucks").textContent = G.delivered + "/" + G.totalTrucks;
+  const sb = $("startBtn");
+  sb.textContent = G.phase === "wave"
+    ? t("waveRunning", { n: G.waveIdx + 1 })
+    : t("startWave", { n: G.waveIdx + 1 });
+  sb.disabled = G.phase !== "build";
+  $("undoBtn").textContent = t("undo");
+  $("clearBtn").textContent = t("clear");
+  $("exampleBtn").textContent = "🌉 " + t("example");
+  const building = G.phase === "build";
+  $("undoBtn").disabled = !building || !G.undoStack.length;
+  $("clearBtn").disabled = !building || (!G.beams.length && !G.towers.length);
+  $("exampleBtn").disabled = !building;
+  $("eraseBtn").disabled = !building;
+  $("pauseBtn").textContent = G.paused ? "▶" : "⏸";
+  $("pauseBtn").title = G.paused ? t("resume") : t("pause");
+  $("speedBtn").textContent = "×" + G.speed;
+}
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = t(el.dataset.i18n); });
+  $("langBtn").innerHTML =
+    '<span class="' + (lang === "es" ? "on" : "") + '">ES</span>|<span class="' +
+    (lang === "en" ? "on" : "") + '">EN</span>';
+  $("levelsBtn").title = t("levelsTitle");
+  $("scoresBtn").title = t("scoresTitle");
+  $("helpBtn").title = t("helpTitle");
+  $("zoomIn").title = t("zoomIn");
+  $("zoomIn").setAttribute("aria-label", t("zoomIn"));
+  $("zoomOut").title = t("zoomOut");
+  $("zoomOut").setAttribute("aria-label", t("zoomOut"));
+  $("zoomReset").title = t("resetView");
+  $("zoomReset").setAttribute("aria-label", t("resetView"));
+  $("zoomSlider").setAttribute("aria-label", t("zoom"));
+  buildToolbar(); renderMessage(); refreshUI();
+  if (G.panel) openPanel(G.panel); // re-traduce el panel abierto sin tocar la partida
+}
+
+/* ---------------- Construcción ---------------- */
+function beamCost(type, a, b) {
+  return Math.ceil(Math.hypot(a.gx - b.gx, a.gy - b.gy) * MATERIALS[type].cost);
+}
+function findBeam(a, b) {
+  return G.beams.find(x => !x.dead &&
+    ((x.a === a && x.b === b) || (x.a === b && x.b === a)));
+}
+function addBeam(type, a, b, free) {
+  const len = Math.hypot(a.gx - b.gx, a.gy - b.gy);
+  if (len > MAX_BEAM) { setMessage("msgTooLong", null, true); return null; }
+  if (findBeam(a, b)) { setMessage("msgDuplicate", null, true); return null; }
+  const cost = beamCost(type, a, b);
+  if (!free && G.money < cost) { setMessage("msgNoMoney", null, true); return null; }
+  if (!free) G.money -= cost;
+  const maxHp = MATERIALS[type].hp * (len / 80);
+  const beam = { id: G.nextId++, a, b, type, rest: len, hp: maxHp, maxHp, cost, stress: 0, dead: false };
+  G.beams.push(beam);
+  G.undoStack.push({ kind: "beam", id: beam.id });
+  refreshUI();
+  return beam;
+}
+function placeTower(type, platform) {
+  const existing = G.towers.find(x => x.platform === platform && !x.dead);
+  if (existing) return false;
+  const cost = TOWERS[type].cost;
+  if (G.money < cost) { setMessage("msgNoMoney", null, true); return false; }
+  G.money -= cost;
+  const tw = { id: G.nextId++, type, platform, x: platform.x, y: platform.y - 26,
+               hp: TOWERS[type].hp, maxHp: TOWERS[type].hp, cool: 0, angle: -Math.PI / 2, dead: false, cost };
+  G.towers.push(tw);
+  G.undoStack.push({ kind: "tower", id: tw.id });
+  setMessage("msgTowerPlaced");
+  refreshUI();
+  return true;
+}
+/* En fase de construcción, retirar una pieza devuelve todo su coste:
+   así modificar el diseño nunca castiga y el dinero solo cambia si
+   el diseño final cuesta más o menos que el anterior. */
+function refundOf(item) { return item.cost; }
+function removeBeam(beam, refund) {
+  if (beam.dead) return 0;
+  beam.dead = true;
+  const amount = refund ? refundOf(beam) : 0;
+  G.money += amount;
+  G.beams = G.beams.filter(x => x !== beam);
+  return amount;
+}
+function removeTower(tw, refund) {
+  if (tw.dead) return 0;
+  tw.dead = true;
+  const amount = refund ? refundOf(tw) : 0;
+  G.money += amount;
+  G.towers = G.towers.filter(x => x !== tw);
+  return amount;
+}
+function buildExample() {
+  if (G.phase !== "build") return;
+  const deck = c => nodeAt(c, DECK_ROW), low = c => nodeAt(c, DECK_ROW + 1);
+  const plan = [];
+  for (let c = 0; c < G.cols - 1; c++) plan.push(["road", deck(c), deck(c + 1)]);
+  for (let c = 1; c < G.cols - 2; c++) plan.push(["wood", low(c), low(c + 1)]);
+  for (let c = 1; c < G.cols - 1; c++) plan.push(["wood", deck(c), low(c)]);
+  for (let c = 1; c < G.cols - 1; c++) plan.push(["wood", low(c), deck(c + 1)]);
+  for (let c = 1; c < G.cols - 1; c++) plan.push(["wood", low(c), deck(c - 1)]);
+  let total = 0;
+  for (const [type, a, b] of plan) if (!findBeam(a, b)) total += beamCost(type, a, b);
+  if (G.money < total) { setMessage("msgNoMoney", null, true); return; }
+  for (const [type, a, b] of plan) if (!findBeam(a, b)) addBeam(type, a, b);
+  setMessage("msgExample");
+  refreshUI();
+}
+/* Cadena de calzada de izquierda a derecha (BFS) */
+function roadPath() {
+  const start = nodeAt(0, DECK_ROW), goal = nodeAt(G.cols - 1, DECK_ROW);
+  const prev = new Map([[start, null]]), prevBeam = new Map();
+  const queue = [start];
+  while (queue.length) {
+    const n = queue.shift();
+    if (n === goal) break;
+    for (const b of G.beams) {
+      if (b.dead || b.type !== "road") continue;
+      const other = b.a === n ? b.b : (b.b === n ? b.a : null);
+      if (other && !prev.has(other)) { prev.set(other, n); prevBeam.set(other, b); queue.push(other); }
+    }
+  }
+  if (!prev.has(goal)) return null;
+  const nodes = [], beams = [];
+  let cur = goal;
+  while (cur) { nodes.unshift(cur); if (prevBeam.has(cur)) beams.unshift(prevBeam.get(cur)); cur = prev.get(cur); }
+  return { nodes, beams };
+}
+
+/* ---------------- Foto del diseño para reintentar ----------------
+   Al lanzar cada oleada se guarda el diseño y el estado tal como están
+   en ese momento. Si se pierde, «Modificar y reintentar» vuelve a esa
+   foto (reparada), sin dar dinero ni puntos extra: reintentar la misma
+   oleada nunca farmea. */
+function captureSnapshot() {
+  G.snapshot = {
+    levelIdx: G.levelIdx, waveIdx: G.waveIdx,
+    money: G.money, points: G.points,
+    baseHp: G.baseHp, delivered: G.delivered, lostTrucks: G.lostTrucks,
+    beams: G.beams.filter(b => !b.dead).map(b => ({
+      type: b.type, cost: b.cost, maxHp: b.maxHp,
+      aCol: b.a.col, aRow: b.a.row, bCol: b.b.col, bRow: b.b.row
+    })),
+    towers: G.towers.filter(x => !x.dead).map(x => ({
+      type: x.type, cost: x.cost, maxHp: x.maxHp,
+      platform: G.platforms.indexOf(x.platform)
+    }))
+  };
+}
+function restoreSnapshot() {
+  const snap = G.snapshot;
+  if (!snap) { setupLevel(G.levelIdx); return false; }
+  setupLevel(snap.levelIdx); // nodos y plataformas limpios; borra la foto…
+  G.snapshot = snap;         // …que recuperamos para poder reintentar otra vez
+  G.waveIdx = snap.waveIdx;
+  G.money = snap.money; G.points = snap.points;
+  G.baseHp = snap.baseHp;
+  G.delivered = snap.delivered; G.lostTrucks = snap.lostTrucks;
+  for (const sb of snap.beams) {
+    const a = nodeAt(sb.aCol, sb.aRow), b = nodeAt(sb.bCol, sb.bRow);
+    G.beams.push({ id: G.nextId++, a, b, type: sb.type,
+                   rest: Math.hypot(a.gx - b.gx, a.gy - b.gy),
+                   hp: sb.maxHp, maxHp: sb.maxHp, cost: sb.cost, stress: 0, dead: false });
+  }
+  for (const st of snap.towers) {
+    const platform = G.platforms[st.platform];
+    if (!platform) continue;
+    G.towers.push({ id: G.nextId++, type: st.type, platform,
+                    x: platform.x, y: platform.y - 26,
+                    hp: st.maxHp, maxHp: st.maxHp, cool: 0,
+                    angle: -Math.PI / 2, dead: false, cost: st.cost });
+  }
+  G.phase = "build";
+  closePanel();
+  setMessage("msgRetryDesign");
+  refreshUI();
+  return true;
+}
+
+/* ---------------- Oleadas ---------------- */
+function startWave() {
+  if (G.phase !== "build") return false;
+  if (!roadPath()) { setMessage("msgNeedRoad", null, true); return false; }
+  captureSnapshot(); // diseño con el que se afronta esta oleada
+  const w = level().waves[G.waveIdx];
+  G.phase = "wave"; G.paused = false; G.selNode = null;
+  G.spawnQueue = [];
+  let b = w.buggy, d = w.drone;
+  while (b > 0 || d > 0) {
+    if (b > 0) { G.spawnQueue.push("buggy"); b--; }
+    if (b > 0) { G.spawnQueue.push("buggy"); b--; }
+    if (d > 0) { G.spawnQueue.push("drone"); d--; }
+  }
+  G.spawnTimer = 0.4; G.truckQueue = w.trucks; G.truckTimer = 1.0;
+  // Los nodos parten de su posición de rejilla
+  for (const n of G.nodes) { n.x = n.px = n.gx; n.y = n.py = n.gy; }
+  setMessage("msgWaveStart", { n: G.waveIdx + 1 });
+  refreshUI();
+  return true;
+}
+function spawnEnemy(type) {
+  const L = level(), scale = L.enemyHp * (1 + G.waveIdx * 0.12);
+  if (type === "buggy") {
+    const slot = G.enemies.filter(e => e.type === "buggy").length % 3;
+    G.enemies.push({ type, x: -50 - slot * 10, y: DECK_Y, vx: 0, vy: 0,
+      hp: 62 * scale, maxHp: 62 * scale, speed: 46, stopX: L.left - 150 - slot * 44,
+      cool: 0.8 + Math.random(), dmg: 7, rate: 1.3, reward: 22, pts: 50, r: 24, dead: false });
+  } else {
+    G.enemies.push({ type, x: -50, y: 80 + Math.random() * 90, vx: 0, vy: 0,
+      hp: 46 * scale, maxHp: 46 * scale, speed: 74,
+      hoverX: L.right - 210 - Math.random() * 160, hoverY: 140 + Math.random() * 80,
+      cool: 1 + Math.random(), dmg: 5, rate: 1.1, reward: 30, pts: 80, r: 20, dead: false, t: Math.random() * 9 });
+  }
+}
+function spawnTruck() {
+  const path = roadPath();
+  if (!path) return false;
+  G.trucks.push({ state: "approach", x: 26, y: DECK_Y, vx: 0, vy: 0, angle: 0,
+                  s: 0, path, speed: 60, dead: false });
+  return true;
+}
+function endWave() {
+  const bonusMoney = 80 + G.waveIdx * 15;
+  G.money += bonusMoney; G.points += 200;
+  G.waveIdx++;
+  if (G.waveIdx >= level().waves.length) { finishLevel(true); return; }
+  G.phase = "build";
+  // Reparación parcial y vuelta a la rejilla entre oleadas
+  for (const b of G.beams) b.hp = Math.min(b.maxHp, b.hp + b.maxHp * 0.4);
+  for (const tw of G.towers) tw.hp = Math.min(tw.maxHp, tw.hp + tw.maxHp * 0.3);
+  for (const n of G.nodes) { n.x = n.px = n.gx; n.y = n.py = n.gy; }
+  setMessage("msgWaveDone");
+  refreshUI();
+}
+function finishLevel(won, reason) {
+  if (G.phase === "over") return;
+  G.phase = "over";
+  let stars = 0;
+  if (won) {
+    G.points += Math.round(G.baseHp) * 5;
+    const ratio = G.points / level().par;
+    stars = ratio >= 0.92 ? 3 : (ratio >= 0.62 ? 2 : 1);
+    const id = G.levelIdx + 1;
+    save.stars[id] = Math.max(save.stars[id] || 0, stars);
+    save.unlocked = Math.max(save.unlocked, Math.min(LEVELS.length, id + 1));
+  }
+  const id = G.levelIdx + 1;
+  if (G.points > (save.best[id] || 0)) save.best[id] = G.points;
+  persist();
+  G.endInfo = { won, reason: reason || null, stars, points: G.points };
+  refreshUI();
+  openPanel("end");
+}
+
+/* ---------------- Combate ---------------- */
+function burst(x, y, color, n) {
+  for (let i = 0; i < (n || 10); i++) {
+    const a = Math.random() * Math.PI * 2, sp = 40 + Math.random() * 160;
+    G.particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 40,
+                       life: 0.5 + Math.random() * 0.5, color, r: 2 + Math.random() * 3 });
+  }
+}
+function floatText(x, y, text, color) {
+  G.floats.push({ x, y, text, color: color || "#ffc857", life: 1.4 });
+}
+function damageBeam(beam, dmg) {
+  if (!beam || beam.dead) return;
+  beam.hp -= dmg;
+  if (beam.hp <= 0) {
+    burst((beam.a.x + beam.b.x) / 2, (beam.a.y + beam.b.y) / 2, "#c9a06a", 12);
+    removeBeam(beam, false);
+  }
+}
+function damageTower(tw, dmg) {
+  if (!tw || tw.dead) return;
+  tw.hp -= dmg;
+  if (tw.hp <= 0) { burst(tw.x, tw.y, "#ff8c42", 22); removeTower(tw, false); refreshUI(); }
+}
+function damageBase(dmg) {
+  G.baseHp -= dmg;
+  burst(level().right + 168, DECK_Y - 70, "#ff6b5e", 8);
+  refreshUI();
+  if (G.baseHp <= 0) { G.baseHp = 0; finishLevel(false, "base"); }
+}
+function enemyTarget(e) {
+  const towers = G.towers.filter(x => !x.dead);
+  const beams = G.beams.filter(x => !x.dead);
+  const roll = Math.random();
+  if (e.type === "drone") {
+    if (roll < 0.45) return { kind: "base" };
+    if (roll < 0.75 && towers.length) return { kind: "tower", ref: towers[(Math.random() * towers.length) | 0] };
+  } else {
+    if (roll < 0.35 && towers.length) return { kind: "tower", ref: towers[(Math.random() * towers.length) | 0] };
+    if (roll < 0.45) return { kind: "base" };
+  }
+  if (beams.length) {
+    const road = beams.filter(x => x.type === "road");
+    const pool = road.length && Math.random() < 0.7 ? road : beams;
+    return { kind: "beam", ref: pool[(Math.random() * pool.length) | 0] };
+  }
+  return { kind: "base" };
+}
+function targetPoint(tg) {
+  if (tg.kind === "base") return { x: level().right + 168, y: DECK_Y - 66 };
+  if (tg.kind === "tower") return { x: tg.ref.x, y: tg.ref.y };
+  return { x: (tg.ref.a.x + tg.ref.b.x) / 2, y: (tg.ref.a.y + tg.ref.b.y) / 2 };
+}
+function fireEnemy(e) {
+  const tg = enemyTarget(e), p = targetPoint(tg);
+  const sx = e.x + 14, sy = e.y - (e.type === "drone" ? 4 : 26);
+  const dx = p.x - sx, dy = p.y - sy, dist = Math.hypot(dx, dy) || 1, sp = 330;
+  G.shots.push({ x: sx, y: sy, vx: dx / dist * sp, vy: dy / dist * sp,
+                 friendly: false, dmg: e.dmg, splash: 0, target: tg, tx: p.x, ty: p.y, life: dist / sp + 0.1 });
+}
+function fireTower(tw, e) {
+  const def = TOWERS[tw.type];
+  const dx = e.x - tw.x, dy = (e.y - 14) - (tw.y - 18), dist = Math.hypot(dx, dy) || 1, sp = 520;
+  G.shots.push({ x: tw.x, y: tw.y - 18, vx: dx / dist * sp, vy: dy / dist * sp,
+                 friendly: true, dmg: def.dmg, splash: def.splash, enemy: e, life: 1.6, kind: tw.type });
+}
+
+/* ---------------- Física (verlet) ---------------- */
+function stepPhysics(dt) {
+  const active = new Set();
+  for (const b of G.beams) { active.add(b.a); active.add(b.b); }
+  for (const n of active) n.fy = 0;
+  // Peso de los camiones sobre la calzada
+  for (const tr of G.trucks) {
+    if (tr.state !== "bridge" || !tr.seg) continue;
+    const [a, b, f] = tr.seg;
+    a.fy += 26000 * (1 - f); b.fy += 26000 * f;
+  }
+  const sub = 2, sdt = dt / sub;
+  for (let s = 0; s < sub; s++) {
+    for (const n of active) {
+      if (n.pinned) { n.x = n.px = n.gx; n.y = n.py = n.gy; continue; }
+      const vx = (n.x - n.px) * 0.985, vy = (n.y - n.py) * 0.985;
+      n.px = n.x; n.py = n.y;
+      n.x += vx;
+      n.y += vy + (1600 + n.fy) * sdt * sdt;
+    }
+    for (const b of G.beams) b.frameStrain = 0;
+    for (let it = 0; it < 12; it++) {
+      for (const b of G.beams) {
+        if (b.dead) continue;
+        const def = MATERIALS[b.type];
+        let dx = b.b.x - b.a.x, dy = b.b.y - b.a.y;
+        let dist = Math.hypot(dx, dy) || 0.0001;
+        const strain = (dist - b.rest) / b.rest;
+        if (it === 0) b.frameStrain = Math.max(b.frameStrain, Math.abs(strain));
+        if (def.tensionOnly && dist <= b.rest) continue;
+        const diff = (dist - b.rest) / dist * def.stiff * 0.5;
+        const wa = b.a.pinned ? 0 : 1, wb = b.b.pinned ? 0 : 1, sum = wa + wb;
+        if (!sum) continue;
+        b.a.x += dx * diff * (wa / sum) * 2 * 0.5;
+        b.a.y += dy * diff * (wa / sum) * 2 * 0.5;
+        b.b.x -= dx * diff * (wb / sum) * 2 * 0.5;
+        b.b.y -= dy * diff * (wb / sum) * 2 * 0.5;
+      }
+    }
+  }
+  // Tensión visible y rotura por sobrecarga
+  for (const b of [...G.beams]) {
+    const sag = Math.max(0, ((b.a.y - b.a.gy) + (b.b.y - b.b.gy)) / 2);
+    const ratio = (b.frameStrain || 0) / MATERIALS[b.type].breakAt + sag / 220;
+    b.stress += (Math.min(ratio, 1.6) - b.stress) * 0.35;
+    if (ratio > 1) damageBeam(b, (ratio - 1) * 430 * dt);
+    if (!b.dead && (b.a.y > 655 || b.b.y > 655)) damageBeam(b, 9999);
+  }
+}
+
+/* ---------------- Actualización ---------------- */
+function update(dt) {
+  G.time += dt;
+  // Partículas y textos flotantes siempre
+  for (const p of G.particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 420 * dt; p.life -= dt; }
+  G.particles = G.particles.filter(p => p.life > 0);
+  for (const f of G.floats) { f.y -= 34 * dt; f.life -= dt; }
+  G.floats = G.floats.filter(f => f.life > 0);
+  if (G.phase !== "wave" || G.paused) return;
+
+  const L = level();
+  // Aparición de enemigos
+  if (G.spawnQueue.length) {
+    G.spawnTimer -= dt;
+    if (G.spawnTimer <= 0) { spawnEnemy(G.spawnQueue.shift()); G.spawnTimer = 2.3; }
+  }
+  // Aparición de camiones (solo si el puente sigue en pie)
+  if (G.truckQueue > 0) {
+    G.truckTimer -= dt;
+    const onBridge = G.trucks.filter(x => x.state === "bridge" || x.state === "approach").length;
+    if (G.truckTimer <= 0 && onBridge < 2) {
+      if (spawnTruck()) { G.truckQueue--; G.truckTimer = 8; }
+      else G.truckTimer = 1.5;
+    }
+  }
+
+  stepPhysics(dt);
+
+  // Camiones
+  for (const tr of G.trucks) {
+    if (tr.state === "approach") {
+      tr.x += tr.speed * dt; tr.y = DECK_Y;
+      if (tr.x >= L.left) { tr.state = "bridge"; tr.s = 0; }
+    } else if (tr.state === "bridge") {
+      if (tr.path.beams.some(b => b.dead)) {
+        tr.state = "falling"; tr.vx = tr.speed * 0.7; tr.vy = 0;
+        G.lostTrucks++; setMessage("msgTruckLost", null, true);
+      } else {
+        tr.s += tr.speed * dt;
+        let acc = 0, placed = false;
+        for (let i = 0; i < tr.path.beams.length; i++) {
+          const a = tr.path.nodes[i], b = tr.path.nodes[i + 1];
+          const segLen = Math.hypot(b.x - a.x, b.y - a.y);
+          if (tr.s <= acc + segLen || i === tr.path.beams.length - 1) {
+            const f = segLen ? Math.min(1, Math.max(0, (tr.s - acc) / segLen)) : 0;
+            tr.x = a.x + (b.x - a.x) * f;
+            tr.y = a.y + (b.y - a.y) * f;
+            tr.angle = Math.atan2(b.y - a.y, b.x - a.x);
+            tr.seg = [a, b, f];
+            placed = true;
+            if (tr.s > acc + segLen && i === tr.path.beams.length - 1) {
+              tr.state = "exit"; tr.seg = null;
+            }
+            break;
+          }
+          acc += segLen;
+        }
+        if (!placed) { tr.state = "exit"; tr.seg = null; }
+      }
+    } else if (tr.state === "exit") {
+      tr.x += tr.speed * dt;
+      tr.y += (DECK_Y - tr.y) * Math.min(1, dt * 6);
+      tr.angle *= 0.9;
+      if (tr.x >= L.right + 150) {
+        tr.dead = true; G.delivered++;
+        G.money += 60; G.points += 150;
+        floatText(tr.x, tr.y - 56, "+150", "#7be495");
+        setMessage("msgDelivered", { p: 150 });
+        refreshUI();
+      }
+    } else if (tr.state === "falling") {
+      tr.vy += 900 * dt; tr.x += tr.vx * dt; tr.y += tr.vy * dt; tr.angle += dt * 1.6;
+      if (tr.y > 648) { burst(tr.x, 648, "#7fd4ff", 16); tr.dead = true; }
+    }
+  }
+  G.trucks = G.trucks.filter(x => !x.dead);
+
+  // Enemigos
+  for (const e of G.enemies) {
+    e.t = (e.t || 0) + dt;
+    if (e.type === "buggy") {
+      if (e.x < e.stopX) e.x += e.speed * dt;
+    } else {
+      const dx = e.hoverX - e.x, dy = e.hoverY + Math.sin(e.t * 2.4) * 9 - e.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 6) { e.x += dx / dist * e.speed * dt; e.y += dy / dist * e.speed * dt; }
+    }
+    e.cool -= dt;
+    const inPosition = e.type === "buggy" ? e.x >= e.stopX - 2 : e.x > L.left - 320;
+    if (e.cool <= 0 && inPosition) { fireEnemy(e); e.cool = e.rate * (0.85 + Math.random() * 0.3); }
+  }
+
+  // Torres
+  for (const tw of G.towers) {
+    if (tw.dead) continue;
+    const def = TOWERS[tw.type];
+    tw.cool -= dt;
+    let best = null, bestD = def.range;
+    for (const e of G.enemies) {
+      const d = Math.hypot(e.x - tw.x, (e.y - 14) - tw.y);
+      if (d < bestD) { bestD = d; best = e; }
+    }
+    if (best) {
+      tw.angle = Math.atan2((best.y - 14) - (tw.y - 18), best.x - tw.x);
+      if (tw.cool <= 0) { fireTower(tw, best); tw.cool = def.rate; }
+    }
+  }
+
+  // Proyectiles
+  for (const s of G.shots) {
+    s.life -= dt;
+    if (s.friendly && s.enemy && !s.enemy.dead) {
+      const dx = s.enemy.x - s.x, dy = (s.enemy.y - 14) - s.y, d = Math.hypot(dx, dy) || 1;
+      const sp = Math.hypot(s.vx, s.vy);
+      s.vx += (dx / d * sp - s.vx) * Math.min(1, dt * 7);
+      s.vy += (dy / d * sp - s.vy) * Math.min(1, dt * 7);
+      if (d < s.enemy.r + 6) { hitEnemy(s); s.life = 0; }
+    }
+    s.x += s.vx * dt; s.y += s.vy * dt;
+    if (!s.friendly && s.life <= 0.1 && !s.done) {
+      s.done = true;
+      const tg = s.target;
+      if (tg.kind === "base") damageBase(s.dmg);
+      else if (tg.kind === "tower") damageTower(tg.ref, s.dmg);
+      else damageBeam(tg.ref, s.dmg);
+      burst(s.tx, s.ty, "#ffb35e", 5);
+    }
+    if (s.y > 660) s.life = 0;
+  }
+  G.shots = G.shots.filter(s => s.life > 0);
+  G.enemies = G.enemies.filter(e => !e.dead);
+  refreshUI();
+
+  // Fin de oleada
+  if (G.phase === "wave" && !G.spawnQueue.length && !G.enemies.length && !G.trucks.length &&
+      (G.truckQueue === 0 || !roadPath())) {
+    if (G.truckQueue > 0) { G.lostTrucks += G.truckQueue; G.truckQueue = 0; }
+    const isLast = G.waveIdx >= level().waves.length - 1;
+    if (isLast && G.delivered < Math.ceil(G.totalTrucks / 2)) {
+      G.points += 0; finishLevel(false, "trucks");
+    } else endWave();
+  }
+}
+function hitEnemy(s) {
+  const targets = s.splash
+    ? G.enemies.filter(e => Math.hypot(e.x - s.enemy.x, e.y - s.enemy.y) <= s.splash)
+    : [s.enemy];
+  if (s.splash) burst(s.enemy.x, s.enemy.y - 14, "#ff8c42", 16);
+  for (const e of targets) {
+    if (e.dead) continue;
+    e.hp -= s.dmg;
+    if (e.hp <= 0) {
+      e.dead = true;
+      G.money += e.reward; G.points += e.pts;
+      floatText(e.x, e.y - 48, "+" + e.pts, "#ffc857");
+      burst(e.x, e.y - 14, e.type === "drone" ? "#b8c7dd" : "#e07a5f", 16);
+    }
+  }
+  refreshUI();
+}
+
+/* ---------------- Dibujo ---------------- */
+const canvas = $("game"), ctx = canvas.getContext("2d");
+/* Cámara: view = ajuste de la escena completa a la pantalla;
+   cam = zoom del jugador (1 = vista completa) y desplazamiento en px de pantalla.
+   La física y la lógica trabajan siempre en coordenadas del mundo (W×H). */
+const ZOOM_MIN = 1, ZOOM_MAX = 3.5;
+const view = { scale: 1, ox: 0, oy: 0, dpr: 1, sw: 0, sh: 0 };
+const cam = { zoom: 1, x: 0, y: 0 };
+const effScale = () => view.scale * cam.zoom;
+function clampPan() {
+  const s = effScale();
+  const rw = W * s, rh = H * s;
+  // Origen (ox+cam.x) entre [sw-rw, 0]; si la escena cabe, queda centrada como sin zoom.
+  cam.x = rw <= view.sw ? 0 : Math.min(-view.ox, Math.max(view.sw - rw - view.ox, cam.x));
+  cam.y = rh <= view.sh ? 0 : Math.min(-view.oy, Math.max(view.sh - rh - view.oy, cam.y));
+}
+function syncZoomUI() {
+  const slider = $("zoomSlider");
+  if (slider) slider.value = cam.zoom;
+  const val = $("zoomVal");
+  if (val) val.textContent = Math.round(cam.zoom * 100) + "%";
+  canvas.style.cursor = cam.zoom > ZOOM_MIN ? "grab" : "";
+}
+function screenToWorld(sx, sy) { // px relativos al stage -> mundo
+  const s = effScale();
+  return { x: (sx - view.ox - cam.x) / s, y: (sy - view.oy - cam.y) / s };
+}
+function worldToScreen(wx, wy) { // mundo -> px relativos al stage
+  const s = effScale();
+  return { x: view.ox + cam.x + wx * s, y: view.oy + cam.y + wy * s };
+}
+/* Fija el zoom manteniendo bajo el punto focal (px del stage) el mismo punto del mundo. */
+function setZoom(zoom, focal) {
+  const f = focal || { x: view.sw / 2, y: view.sh / 2 };
+  const w = screenToWorld(f.x, f.y);
+  cam.zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, zoom));
+  const s = effScale();
+  cam.x = f.x - view.ox - w.x * s;
+  cam.y = f.y - view.oy - w.y * s;
+  clampPan();
+  syncZoomUI();
+}
+function resetView() { cam.zoom = 1; cam.x = 0; cam.y = 0; syncZoomUI(); }
+function resize() {
+  const r = $("stage").getBoundingClientRect();
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  canvas.width = Math.max(1, Math.round(r.width * dpr));
+  canvas.height = Math.max(1, Math.round(r.height * dpr));
+  view.sw = r.width; view.sh = r.height;
+  view.scale = Math.min(r.width / W, r.height / H);
+  view.ox = (r.width - W * view.scale) / 2;
+  view.oy = (r.height - H * view.scale) / 2;
+  view.dpr = dpr;
+  clampPan();
+}
+window.addEventListener("resize", resize);
+function lerpColor(c1, c2, f) {
+  const p = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  const a = p(c1), b = p(c2);
+  return "rgb(" + a.map((v, i) => Math.round(v + (b[i] - v) * f)).join(",") + ")";
+}
+function stressColor(s) {
+  return s < 0.55 ? lerpColor("#57c46a", "#ffc857", s / 0.55)
+                  : lerpColor("#ffc857", "#ff5147", Math.min(1, (s - 0.55) / 0.45));
+}
+function rr(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+function hpBar(x, y, w, frac, color) {
+  ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.fillRect(x - w / 2, y, w, 6);
+  ctx.fillStyle = color || "#57c46a";
+  ctx.fillRect(x - w / 2, y, w * Math.max(0, Math.min(1, frac)), 6);
+}
+function draw() {
+  const L = level();
+  ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+  ctx.fillStyle = "#0d1622";
+  ctx.fillRect(0, 0, canvas.width / view.dpr, canvas.height / view.dpr);
+  ctx.translate(view.ox + cam.x, view.oy + cam.y);
+  ctx.scale(effScale(), effScale());
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
+
+  // Cielo
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, "#8ec9e8"); sky.addColorStop(0.55, "#cfe8f5"); sky.addColorStop(1, "#f6e3c1");
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "#fff3b0";
+  ctx.beginPath(); ctx.arc(1150, 84, 42, 0, 7); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,.85)";
+  for (const [cx, cy, s] of [[180, 80, 1], [520, 56, .7], [860, 96, .85]]) {
+    const x = ((cx + G.time * 6) % (W + 220)) - 110;
+    ctx.beginPath();
+    ctx.ellipse(x, cy, 52 * s, 17 * s, 0, 0, 7);
+    ctx.ellipse(x + 34 * s, cy + 5, 38 * s, 13 * s, 0, 0, 7);
+    ctx.fill();
+  }
+  // Montañas lejanas
+  ctx.fillStyle = "#9db8cc";
+  ctx.beginPath(); ctx.moveTo(0, 410);
+  for (const [x, y] of [[130, 250], [300, 360], [470, 230], [660, 350], [830, 245], [1010, 360], [1160, 270], [1280, 350]])
+    ctx.lineTo(x, y);
+  ctx.lineTo(W, 410); ctx.closePath(); ctx.fill();
+
+  // Río
+  const river = ctx.createLinearGradient(0, 640, 0, H);
+  river.addColorStop(0, "#3fa7c4"); river.addColorStop(1, "#1d6f8e");
+  ctx.fillStyle = river; ctx.fillRect(0, 648, W, H - 648);
+  ctx.strokeStyle = "rgba(255,255,255,.5)"; ctx.lineWidth = 2;
+  for (let i = 0; i < 7; i++) {
+    const y = 660 + i * 9, off = (G.time * 30 + i * 90) % 180;
+    ctx.beginPath();
+    for (let x = -180 + off; x < W; x += 180) { ctx.moveTo(x, y); ctx.quadraticCurveTo(x + 30, y - 4, x + 60, y); }
+    ctx.stroke();
+  }
+
+  // Acantilados
+  for (const side of [0, 1]) {
+    const edge = side === 0 ? L.left : L.right;
+    ctx.fillStyle = "#8a6844";
+    ctx.beginPath();
+    if (side === 0) { ctx.moveTo(0, DECK_Y); ctx.lineTo(edge, DECK_Y); ctx.lineTo(edge - 86, H); ctx.lineTo(0, H); }
+    else { ctx.moveTo(edge, DECK_Y); ctx.lineTo(W, DECK_Y); ctx.lineTo(W, H); ctx.lineTo(edge + 86, H); }
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#75552f";
+    for (let i = 0; i < 4; i++) {
+      const y = DECK_Y + 46 + i * 58;
+      ctx.fillRect(side === 0 ? 0 : edge + 20 + i * 16, y, side === 0 ? edge - 26 - i * 16 : W - edge, 13);
+    }
+    ctx.fillStyle = "#5d9c59";
+    ctx.fillRect(side === 0 ? 0 : edge, DECK_Y - 10, side === 0 ? edge : W - edge, 12);
+    ctx.fillStyle = "#4a4a52";
+    ctx.fillRect(side === 0 ? 0 : edge, DECK_Y - 3, side === 0 ? edge : W - edge, 5);
+  }
+
+  // Depósito aliado (izquierda) y base (derecha)
+  ctx.fillStyle = "#6b7f95"; rr(16, DECK_Y - 74, 104, 74, 6); ctx.fill();
+  ctx.fillStyle = "#54687d"; ctx.beginPath();
+  ctx.moveTo(10, DECK_Y - 74); ctx.lineTo(68, DECK_Y - 104); ctx.lineTo(126, DECK_Y - 74); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#33465c"; ctx.fillRect(48, DECK_Y - 44, 40, 44);
+  ctx.font = "24px sans-serif"; ctx.textAlign = "center"; ctx.fillText("📦", 68, DECK_Y - 52);
+
+  const baseCx = Math.min(W - 80, L.right + 178);
+  ctx.fillStyle = "#7a6a58"; rr(baseCx - 62, DECK_Y - 118, 124, 118, 8); ctx.fill();
+  ctx.fillStyle = "#5f5142"; rr(baseCx - 70, DECK_Y - 132, 140, 20, 6); ctx.fill();
+  ctx.fillStyle = "#3c342a"; ctx.fillRect(baseCx - 24, DECK_Y - 58, 48, 58);
+  ctx.fillStyle = "#ffd166"; ctx.fillRect(baseCx - 46, DECK_Y - 98, 22, 22); ctx.fillRect(baseCx + 24, DECK_Y - 98, 22, 22);
+  ctx.strokeStyle = "#33465c"; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(baseCx, DECK_Y - 132); ctx.lineTo(baseCx, DECK_Y - 172); ctx.stroke();
+  ctx.fillStyle = "#3f9e4d";
+  ctx.beginPath(); ctx.moveTo(baseCx, DECK_Y - 172);
+  ctx.lineTo(baseCx + 34 + Math.sin(G.time * 5) * 3, DECK_Y - 162);
+  ctx.lineTo(baseCx, DECK_Y - 152); ctx.closePath(); ctx.fill();
+  hpBar(baseCx, DECK_Y - 146, 110, G.baseHp / G.baseMax, G.baseHp / G.baseMax > 0.35 ? "#57c46a" : "#ff5147");
+
+  // Plataformas de torres
+  for (const p of G.platforms) {
+    const occupied = G.towers.some(x => x.platform === p && !x.dead);
+    ctx.strokeStyle = "#5a4632"; ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(p.x - 24, DECK_Y); ctx.lineTo(p.x - 16, p.y + 14);
+    ctx.moveTo(p.x + 24, DECK_Y); ctx.lineTo(p.x + 16, p.y + 14);
+    ctx.stroke();
+    ctx.fillStyle = "#8a6844"; rr(p.x - 34, p.y + 8, 68, 12, 4); ctx.fill();
+    if (!occupied && G.phase === "build") {
+      ctx.strokeStyle = "rgba(255,200,87,.9)"; ctx.lineWidth = 3; ctx.setLineDash([7, 6]);
+      ctx.beginPath(); ctx.arc(p.x, p.y - 14, 27, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+      ctx.font = "22px sans-serif"; ctx.fillText("🗼", p.x, p.y - 6);
+    }
+  }
+  // Alcance de torres al construir
+  if (G.phase === "build" && TOWERS[G.tool]) {
+    ctx.fillStyle = "rgba(77,163,255,.10)";
+    for (const p of G.platforms) {
+      if (G.towers.some(x => x.platform === p && !x.dead)) continue;
+      ctx.beginPath(); ctx.arc(p.x, p.y - 26, TOWERS[G.tool].range, 0, 7); ctx.fill();
+    }
+  }
+
+  // Rejilla de nodos
+  if (G.phase === "build") {
+    for (const n of G.nodes) {
+      ctx.fillStyle = n.pinned ? "#ffc857" : (n.row === DECK_ROW ? "rgba(255,255,255,.95)" : "rgba(255,255,255,.55)");
+      ctx.beginPath(); ctx.arc(n.gx, n.gy, n.pinned ? 8.5 : (n.row === DECK_ROW ? 7 : 6), 0, 7); ctx.fill();
+      ctx.strokeStyle = "rgba(20,35,55,.6)"; ctx.lineWidth = 2; ctx.stroke();
+    }
+  }
+
+  // Vigas
+  for (const b of G.beams) {
+    const def = MATERIALS[b.type];
+    ctx.lineCap = "round";
+    ctx.strokeStyle = G.phase === "wave" ? stressColor(b.stress) : def.color;
+    ctx.lineWidth = def.width;
+    ctx.beginPath(); ctx.moveTo(b.a.x, b.a.y); ctx.lineTo(b.b.x, b.b.y); ctx.stroke();
+    if (b.type === "road") {
+      ctx.strokeStyle = "rgba(255,255,255,.75)"; ctx.lineWidth = 2.5; ctx.setLineDash([12, 12]);
+      ctx.beginPath(); ctx.moveTo(b.a.x, b.a.y); ctx.lineTo(b.b.x, b.b.y); ctx.stroke(); ctx.setLineDash([]);
+    }
+    if (G.phase === "build" && G.tool === "erase") {
+      ctx.strokeStyle = "rgba(255,81,71,.85)"; ctx.lineWidth = def.width + 7;
+      ctx.setLineDash([4, 9]);
+      ctx.beginPath(); ctx.moveTo(b.a.x, b.a.y); ctx.lineTo(b.b.x, b.b.y); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    if (b.hp < b.maxHp * 0.45) {
+      ctx.strokeStyle = "rgba(40,25,15,.8)"; ctx.lineWidth = 2;
+      const mx = (b.a.x + b.b.x) / 2, my = (b.a.y + b.b.y) / 2;
+      ctx.beginPath(); ctx.moveTo(mx - 8, my - 7); ctx.lineTo(mx + 2, my + 1); ctx.lineTo(mx - 4, my + 8); ctx.stroke();
+    }
+  }
+  // Nodos conectados durante la oleada
+  if (G.phase === "wave") {
+    const seen = new Set();
+    for (const b of G.beams) for (const n of [b.a, b.b]) {
+      if (seen.has(n)) continue; seen.add(n);
+      ctx.fillStyle = "#22354f"; ctx.beginPath(); ctx.arc(n.x, n.y, 5, 0, 7); ctx.fill();
+    }
+  }
+  // Vista previa de viga
+  if (G.phase === "build" && G.selNode && G.pointer && MATERIALS[G.tool]) {
+    const a = G.selNode;
+    ctx.strokeStyle = "rgba(255,200,87,.95)"; ctx.lineWidth = 5; ctx.setLineDash([10, 8]);
+    ctx.beginPath(); ctx.moveTo(a.gx, a.gy); ctx.lineTo(G.pointer.x, G.pointer.y); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = "#ffc857"; ctx.beginPath(); ctx.arc(a.gx, a.gy, 13, 0, 7); ctx.fill();
+    ctx.strokeStyle = "#17263b"; ctx.lineWidth = 3; ctx.stroke();
+    const cost = Math.ceil(Math.hypot(G.pointer.x - a.gx, G.pointer.y - a.gy) * MATERIALS[G.tool].cost);
+    ctx.font = "bold 19px sans-serif"; ctx.fillStyle = "#17263b";
+    ctx.fillText("💰" + cost, (a.gx + G.pointer.x) / 2, (a.gy + G.pointer.y) / 2 - 14);
+  }
+
+  // Torres
+  for (const tw of G.towers) {
+    const def = TOWERS[tw.type];
+    ctx.fillStyle = "#43597a"; rr(tw.x - 22, tw.y - 6, 44, 26, 5); ctx.fill();
+    ctx.fillStyle = def.color; ctx.beginPath(); ctx.arc(tw.x, tw.y - 14, 17, 0, 7); ctx.fill();
+    ctx.strokeStyle = "#22354f"; ctx.lineWidth = tw.type === "cannon" ? 11 : 6; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(tw.x, tw.y - 18);
+    ctx.lineTo(tw.x + Math.cos(tw.angle) * 34, tw.y - 18 + Math.sin(tw.angle) * 34); ctx.stroke();
+    ctx.font = "17px sans-serif"; ctx.fillText(def.icon, tw.x, tw.y + 16);
+    if (G.phase === "build" && G.tool === "erase") {
+      ctx.strokeStyle = "rgba(255,81,71,.95)"; ctx.lineWidth = 4; ctx.setLineDash([7, 6]);
+      ctx.beginPath(); ctx.arc(tw.x, tw.y - 8, 36, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+    }
+    if (tw.hp < tw.maxHp) hpBar(tw.x, tw.y - 44, 46, tw.hp / tw.maxHp);
+  }
+
+  // Camiones
+  for (const tr of G.trucks) {
+    ctx.save(); ctx.translate(tr.x, tr.y); ctx.rotate(tr.angle || 0);
+    ctx.fillStyle = "#3f9e4d"; rr(-44, -42, 56, 34, 5); ctx.fill();
+    ctx.fillStyle = "#2e7d3b"; rr(12, -34, 26, 26, 5); ctx.fill();
+    ctx.fillStyle = "#bfe3ff"; ctx.fillRect(20, -30, 14, 12);
+    ctx.font = "19px sans-serif"; ctx.fillText("📦", -16, -17);
+    ctx.fillStyle = "#22262e";
+    for (const wx of [-28, 22]) { ctx.beginPath(); ctx.arc(wx, -6, 10, 0, 7); ctx.fill(); }
+    ctx.fillStyle = "#cfd8e3";
+    for (const wx of [-28, 22]) { ctx.beginPath(); ctx.arc(wx, -6, 4, 0, 7); ctx.fill(); }
+    ctx.restore();
+  }
+
+  // Enemigos
+  for (const e of G.enemies) {
+    if (e.type === "buggy") {
+      ctx.save(); ctx.translate(e.x, e.y);
+      ctx.fillStyle = "#c2503e"; rr(-34, -30, 62, 22, 7); ctx.fill();
+      ctx.fillStyle = "#8f3527"; rr(-14, -46, 34, 20, 6); ctx.fill();
+      ctx.fillStyle = "#ffd9d2"; ctx.fillRect(2, -42, 13, 11);
+      ctx.strokeStyle = "#333"; ctx.lineWidth = 6; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(16, -40); ctx.lineTo(44, -48); ctx.stroke();
+      ctx.fillStyle = "#22262e";
+      for (const wx of [-20, 18]) { ctx.beginPath(); ctx.arc(wx, -7, 11, 0, 7); ctx.fill(); }
+      ctx.restore();
+      hpBar(e.x, e.y - 62, 52, e.hp / e.maxHp, "#ff8c42");
+    } else {
+      ctx.save(); ctx.translate(e.x, e.y);
+      ctx.strokeStyle = "rgba(40,50,65,.75)"; ctx.lineWidth = 4;
+      const rot = Math.sin(G.time * 40) * 16;
+      ctx.beginPath();
+      ctx.moveTo(-30 - rot * 0.3, -16); ctx.lineTo(-8, -16);
+      ctx.moveTo(8, -16); ctx.lineTo(30 + rot * 0.3, -16); ctx.stroke();
+      ctx.fillStyle = "#46586e"; rr(-20, -13, 40, 22, 9); ctx.fill();
+      ctx.fillStyle = "#ff5147"; ctx.beginPath(); ctx.arc(8, -2, 6, 0, 7); ctx.fill();
+      ctx.restore();
+      hpBar(e.x, e.y - 34, 44, e.hp / e.maxHp, "#ff8c42");
+    }
+  }
+
+  // Proyectiles, partículas, textos
+  for (const s of G.shots) {
+    ctx.strokeStyle = s.friendly ? "#ffe08a" : "#ff7a66";
+    ctx.lineWidth = s.kind === "cannon" ? 6 : 3.5; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(s.x - s.vx * 0.03, s.y - s.vy * 0.03); ctx.lineTo(s.x, s.y); ctx.stroke();
+  }
+  for (const p of G.particles) {
+    ctx.globalAlpha = Math.max(0, p.life * 1.6);
+    ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  ctx.font = "bold 21px sans-serif";
+  for (const f of G.floats) {
+    ctx.globalAlpha = Math.max(0, Math.min(1, f.life));
+    ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y);
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
+
+/* ---------------- Paneles ---------------- */
+function closePanel() { G.panel = null; $("overlay").classList.remove("open"); }
+function openPanel(kind) {
+  G.panel = kind;
+  const panel = $("panel");
+  let html = "";
+  if (kind === "levels") {
+    html = "<h2>🗺 " + t("levelsTitle") + "</h2><div class='lvlrow'>";
+    LEVELS.forEach((L, i) => {
+      const id = i + 1, locked = id > save.unlocked, st = save.stars[id] || 0;
+      html += "<button class='lvlbtn" + (i === G.levelIdx ? " cur" : "") + "' data-lvl='" + i + "'" +
+        (locked ? " disabled" : "") + "><b>" + (locked ? "🔒 " : "") + t("level", { n: id }) + "</b>" +
+        "<span class='st'>" + "★".repeat(st) + "☆".repeat(3 - st) + "</span><br>" +
+        (locked ? t("locked") : t("levelInfo", { b: L.budget, w: L.waves.length })) +
+        (save.best[id] ? "<br>🏆 " + save.best[id] : "") + "</button>";
+    });
+    html += "</div><div class='pbtns'><button class='pbtn' data-act='close'>" + t("close") + "</button></div>";
+  } else if (kind === "scores") {
+    let total = 0;
+    html = "<h2>🏆 " + t("scoresTitle") + "</h2><table class='scores'><tr><th>" + t("scoresLevel") +
+      "</th><th>" + t("scoresStars") + "</th><th>" + t("scoresBest") + "</th></tr>";
+    LEVELS.forEach((L, i) => {
+      const id = i + 1, st = save.stars[id] || 0, best = save.best[id] || 0;
+      total += best;
+      html += "<tr><td>" + t("level", { n: id }) + "</td><td style='color:#ffc857'>" +
+        "★".repeat(st) + "☆".repeat(3 - st) + "</td><td>" + (best || t("scoresEmpty")) + "</td></tr>";
+    });
+    html += "<tr><td><b>" + t("scoresTotal") + "</b></td><td></td><td><b>" + total +
+      "</b></td></tr></table><div class='pbtns'><button class='pbtn' data-act='close'>" + t("close") + "</button></div>";
+  } else if (kind === "help") {
+    html = "<h2>🌉 " + t("helpTitle") + "</h2><div class='help-list'>" +
+      t("helpBody").map(x => "<p>" + x + "</p>").join("") +
+      "</div><div class='pbtns'><button class='pbtn primary' data-act='close'>" + t("play") + "</button></div>";
+  } else if (kind === "end" && G.endInfo) {
+    const e = G.endInfo;
+    html = "<h2>" + (e.won ? "🎉 " + t("victory") : "💥 " + t("defeat")) + "</h2>";
+    if (e.won) html += "<div class='stars'>" + "★".repeat(e.stars) +
+      "<span class='off'>" + "★".repeat(3 - e.stars) + "</span></div>";
+    html += "<p>" + (e.won ? t("victoryText")
+      : t(e.reason === "trucks" ? "defeatTrucks" : "defeatBase")) + "</p>" +
+      "<p><b>" + t("finalScore", { p: e.points }) + "</b> · 🚚 " + G.delivered + "/" + G.totalTrucks + "</p>" +
+      "<div class='pbtns'>" +
+      (e.won
+        ? "<button class='pbtn' data-act='retry'>" + t("retry") + "</button>" +
+          (G.levelIdx < LEVELS.length - 1
+            ? "<button class='pbtn primary' data-act='next'>" + t("nextLevel") + "</button>" : "")
+        : "<button class='pbtn primary' data-act='modify'>" + t("modifyRetry") + "</button>" +
+          "<button class='pbtn' data-act='startover'>" + t("startOver") + "</button>") +
+      "<button class='pbtn' data-act='levels'>" + t("backToLevels") + "</button></div>";
+  }
+  panel.innerHTML = html;
+  $("overlay").classList.add("open");
+  panel.querySelectorAll("[data-lvl]").forEach(b => {
+    b.onclick = () => setupLevel(parseInt(b.dataset.lvl, 10));
+  });
+  panel.querySelectorAll("[data-act]").forEach(b => {
+    b.onclick = () => {
+      const act = b.dataset.act;
+      if (act === "close") closePanel();
+      else if (act === "modify") restoreSnapshot();
+      else if (act === "startover" || act === "retry") setupLevel(G.levelIdx);
+      else if (act === "next") setupLevel(Math.min(LEVELS.length - 1, G.levelIdx + 1));
+      else if (act === "levels") openPanel("levels");
+    };
+  });
+}
+$("overlay").addEventListener("pointerdown", ev => {
+  if (ev.target === $("overlay") && G.panel !== "end") closePanel();
+});
+
+/* ---------------- Entrada táctil / ratón ---------------- */
+function stagePoint(ev) { // px relativos al stage
+  const r = canvas.getBoundingClientRect();
+  return { x: ev.clientX - r.left, y: ev.clientY - r.top };
+}
+function toWorld(ev) {
+  const sp = stagePoint(ev);
+  return screenToWorld(sp.x, sp.y);
+}
+/* Tolerancia de toque constante en píxeles de pantalla, sea cual sea el zoom. */
+function touchRadius(screenPx, minWorld, maxWorld) {
+  return Math.max(minWorld, Math.min(maxWorld, screenPx / effScale()));
+}
+function nearestNode(p) {
+  let best = null, bestD = touchRadius(38, 20, 68);
+  for (const n of G.nodes) {
+    const d = Math.hypot(n.gx - p.x, n.gy - p.y);
+    if (d < bestD) { bestD = d; best = n; }
+  }
+  return best;
+}
+function distToSegment(p, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy || 1;
+  let f = ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2;
+  f = Math.max(0, Math.min(1, f));
+  return Math.hypot(p.x - (a.x + dx * f), p.y - (a.y + dy * f));
+}
+/* Acción de un toque confirmado (un solo dedo, sin pinza). */
+function handleTap(p) {
+  G.pointer = p;
+  if (G.phase !== "build") { setMessage("msgBuildingLocked", null, true); return; }
+  if (G.tool === "erase") {
+    // Torre o viga más cercana al dedo, con tolerancia en px de pantalla
+    // (constante a cualquier zoom). Gana la que esté proporcionalmente
+    // más cerca de su centro, para no borrar una viga al tocar una torre.
+    const towerR = touchRadius(52, 36, 84);
+    let bestTower = null, bestTowerScore = 1;
+    for (const tw of G.towers) {
+      if (tw.dead) continue;
+      const d = Math.min(Math.hypot(tw.x - p.x, tw.y - p.y),
+                         Math.hypot(tw.platform.x - p.x, (tw.platform.y - 14) - p.y));
+      if (d / towerR < bestTowerScore) { bestTowerScore = d / towerR; bestTower = tw; }
+    }
+    const beamR = touchRadius(34, 18, 52);
+    let bestBeam = null, bestBeamScore = 1;
+    for (const b of G.beams) {
+      if (b.dead) continue;
+      const d = distToSegment(p, { x: b.a.gx, y: b.a.gy }, { x: b.b.gx, y: b.b.gy });
+      if (d / beamR < bestBeamScore) { bestBeamScore = d / beamR; bestBeam = b; }
+    }
+    let refund = 0, fx = p.x, fy = p.y;
+    if (bestTower && bestTowerScore <= bestBeamScore) {
+      fx = bestTower.x; fy = bestTower.y - 34;
+      refund = removeTower(bestTower, true);
+    } else if (bestBeam) {
+      fx = (bestBeam.a.gx + bestBeam.b.gx) / 2;
+      fy = (bestBeam.a.gy + bestBeam.b.gy) / 2 - 18;
+      refund = removeBeam(bestBeam, true);
+    }
+    if (refund > 0) {
+      G.selNode = null;
+      floatText(fx, fy, "+💰" + refund, "#7be495");
+      setMessage("msgErasedRefund", { r: refund });
+    } else {
+      setMessage("msgEraseMiss", null, true);
+    }
+    refreshUI();
+    return;
+  }
+  // Plataformas de torre
+  const platR = touchRadius(44, 30, 72);
+  for (const plat of G.platforms) {
+    if (Math.hypot(plat.x - p.x, (plat.y - 14) - p.y) < platR) {
+      if (TOWERS[G.tool]) { placeTower(G.tool, plat); return; }
+    }
+  }
+  if (TOWERS[G.tool]) { showToolInfo(); return; }
+  const node = nearestNode(p);
+  if (!node) return;
+  if (!G.selNode) { G.selNode = node; setMessage("msgSelectSecond"); return; }
+  if (G.selNode === node) { G.selNode = null; showToolInfo(); return; }
+  const beam = addBeam(G.tool, G.selNode, node);
+  G.selNode = beam ? node : null; // encadenar vigas seguidas
+  if (beam) setMessage("msgSelectSecond");
+}
+
+/* Gestos sobre la escena:
+   - Toque corto de un dedo: acción de construcción, confirmada al soltar.
+   - Arrastrar con un dedo habiendo zoom: desplaza la vista siguiendo el
+     dedo. Si el dedo supera el umbral, el gesto pasa a ser arrastre de
+     cámara y al soltar NO se dispara la acción de toque; el nodo que
+     estuviera seleccionado para crear una viga se conserva.
+   - Pinza de dos dedos: zoom centrado entre los dedos + desplazamiento.
+     Si entra un segundo dedo, el toque/arrastre pendiente se cancela y
+     no se crea nada. */
+const activePointers = new Map(); // pointerId -> {x, y} en px del stage
+const PAN_THRESHOLD = 12; // px de pantalla para pasar de toque a arrastre
+let pendingTap = null;  // {id, startX, startY, lastX, lastY, dragging}
+let pinch = null;       // {dist, zoom, mid, world} al empezar la pinza
+let suppressTap = false; // tras una pinza, ignorar el dedo que quede hasta soltarlo
+
+canvas.addEventListener("pointerdown", ev => {
+  ev.preventDefault();
+  try { canvas.setPointerCapture(ev.pointerId); } catch (e) {}
+  const sp = stagePoint(ev);
+  activePointers.set(ev.pointerId, sp);
+  if (activePointers.size === 2) {
+    pendingTap = null; // la pinza nunca crea vigas ni selecciona nodos
+    suppressTap = true;
+    const [a, b] = [...activePointers.values()];
+    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    pinch = { dist: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+              zoom: cam.zoom, mid, world: screenToWorld(mid.x, mid.y) };
+    G.pointer = null;
+  } else if (activePointers.size === 1 && !suppressTap) {
+    pendingTap = { id: ev.pointerId, startX: sp.x, startY: sp.y,
+                   lastX: sp.x, lastY: sp.y, dragging: false };
+    G.pointer = toWorld(ev);
+  }
+});
+canvas.addEventListener("pointermove", ev => {
+  if (!activePointers.has(ev.pointerId)) { // ratón sin pulsar: vista previa
+    if (ev.pointerType === "mouse") G.pointer = toWorld(ev);
+    return;
+  }
+  const sp = stagePoint(ev);
+  activePointers.set(ev.pointerId, sp);
+  if (pinch && activePointers.size >= 2) {
+    const [a, b] = [...activePointers.values()];
+    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const dist = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+    cam.zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, pinch.zoom * dist / pinch.dist));
+    const s = effScale();
+    // El punto del mundo que estaba entre los dedos sigue entre los dedos (zoom + pan).
+    cam.x = mid.x - view.ox - pinch.world.x * s;
+    cam.y = mid.y - view.oy - pinch.world.y * s;
+    clampPan();
+    syncZoomUI();
+    G.pointer = null;
+  } else if (pendingTap && pendingTap.id === ev.pointerId) {
+    if (!pendingTap.dragging && cam.zoom > ZOOM_MIN &&
+        Math.hypot(sp.x - pendingTap.startX, sp.y - pendingTap.startY) > PAN_THRESHOLD) {
+      pendingTap.dragging = true;
+      // Al cruzar el umbral se aplica todo el desplazamiento desde el
+      // inicio, para que la vista siga al dedo sin quedarse atrás.
+      cam.x += sp.x - pendingTap.startX;
+      cam.y += sp.y - pendingTap.startY;
+      clampPan();
+      G.pointer = null; // sin vista previa de viga mientras se arrastra
+    } else if (pendingTap.dragging) {
+      cam.x += sp.x - pendingTap.lastX;
+      cam.y += sp.y - pendingTap.lastY;
+      clampPan();
+      G.pointer = null;
+    } else {
+      G.pointer = toWorld(ev); // vista previa de la viga en curso
+    }
+    pendingTap.lastX = sp.x;
+    pendingTap.lastY = sp.y;
+  } else {
+    G.pointer = toWorld(ev);
+  }
+});
+function endPointer(ev, cancelled) {
+  const wasPending = pendingTap && pendingTap.id === ev.pointerId;
+  const wasDragging = wasPending && pendingTap.dragging;
+  activePointers.delete(ev.pointerId);
+  if (activePointers.size < 2) pinch = null;
+  if (activePointers.size === 0) suppressTap = false;
+  if (wasPending) {
+    pendingTap = null;
+    // Arrastrar la vista nunca dispara la acción de toque al soltar.
+    if (!cancelled && !wasDragging) handleTap(toWorld(ev));
+  }
+}
+canvas.addEventListener("pointerup", ev => endPointer(ev, false));
+canvas.addEventListener("pointercancel", ev => endPointer(ev, true));
+canvas.addEventListener("pointerleave", ev => {
+  if (ev.pointerType === "mouse" && !activePointers.size) G.pointer = null;
+});
+canvas.addEventListener("contextmenu", ev => ev.preventDefault());
+/* Rueda del ratón: zoom hacia el cursor (extra para escritorio). */
+canvas.addEventListener("wheel", ev => {
+  ev.preventDefault();
+  setZoom(cam.zoom * Math.exp(-ev.deltaY * 0.0015), stagePoint(ev));
+}, { passive: false });
+
+/* Barra de zoom: mismo estado de cámara que la pinza. */
+$("zoomSlider").addEventListener("input", ev => setZoom(parseFloat(ev.target.value)));
+$("zoomIn").onclick = () => setZoom(cam.zoom + 0.35);
+$("zoomOut").onclick = () => setZoom(cam.zoom - 0.35);
+$("zoomReset").onclick = () => resetView();
+
+/* ---------------- Botones ---------------- */
+$("eraseBtn").onclick = () => {
+  G.tool = G.tool === "erase" ? "road" : "erase";
+  G.selNode = null; buildToolbar(); showToolInfo();
+};
+$("startBtn").onclick = () => startWave();
+$("exampleBtn").onclick = () => buildExample();
+$("clearBtn").onclick = () => {
+  if (G.phase !== "build") return;
+  for (const b of [...G.beams]) removeBeam(b, true);
+  for (const tw of [...G.towers]) removeTower(tw, true);
+  G.undoStack = []; G.selNode = null;
+  setMessage("msgCleared"); refreshUI();
+};
+$("undoBtn").onclick = () => {
+  if (G.phase !== "build") return;
+  const last = G.undoStack.pop();
+  if (!last) return;
+  if (last.kind === "beam") {
+    const b = G.beams.find(x => x.id === last.id);
+    if (b) { G.money += b.cost; removeBeam(b, false); }
+  } else {
+    const tw = G.towers.find(x => x.id === last.id);
+    if (tw) { G.money += tw.cost; removeTower(tw, false); }
+  }
+  refreshUI();
+};
+$("pauseBtn").onclick = () => { if (G.phase === "wave") { G.paused = !G.paused; refreshUI(); } };
+$("speedBtn").onclick = () => { G.speed = G.speed === 1 ? 2 : 1; refreshUI(); };
+$("levelsBtn").onclick = () => openPanel("levels");
+$("scoresBtn").onclick = () => openPanel("scores");
+$("helpBtn").onclick = () => openPanel("help");
+$("langBtn").onclick = () => {
+  lang = lang === "es" ? "en" : "es";
+  save.lang = lang; persist();
+  applyLang(); // no reinicia ni altera la partida en curso
+};
+window.addEventListener("keydown", ev => {
+  if (ev.key === "Escape") { G.selNode = null; if (G.panel !== "end") closePanel(); }
+  const idx = parseInt(ev.key, 10) - 1;
+  if (TOOLS[idx]) { G.tool = TOOLS[idx]; G.selNode = null; buildToolbar(); showToolInfo(); }
+  if (ev.key === "7" || ev.key === "Delete" || ev.key === "Backspace") {
+    G.tool = "erase"; G.selNode = null; buildToolbar(); showToolInfo();
+  }
+  if (ev.key === " " && G.phase === "build") { ev.preventDefault(); startWave(); }
+});
+
+/* ---------------- Bucle principal ---------------- */
+let lastTs = 0;
+function frame(ts) {
+  const dt = Math.min(0.033, lastTs ? (ts - lastTs) / 1000 : 0.016);
+  lastTs = ts;
+  update(dt * G.speed);
+  draw();
+  requestAnimationFrame(frame);
+}
+setupLevel(0);
+applyLang();
+resize();
+requestAnimationFrame(frame);
+
+/* Gancho para pruebas automatizadas (sin efecto en el juego) */
+window.HoldTheBridge = { G, LEVELS, setupLevel, buildExample, placeTower, startWave,
+                         update, roadPath, addBeam, nodeAt, draw, openPanel,
+                         captureSnapshot, restoreSnapshot, removeBeam, removeTower, finishLevel,
+                         view, cam, setZoom, resetView, screenToWorld, worldToScreen,
+                         nearestNode, handleTap, resize, I18N,
+                         setLang: l => { lang = l; save.lang = l; persist(); applyLang(); },
+                         getLang: () => lang };
+</script>
+</body>
+</html>
